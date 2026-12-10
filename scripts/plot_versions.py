@@ -19,6 +19,10 @@ SUITES_DIR = ROOT_DIR / "evals" / "results" / "suites"
 
 
 def latest_per_version(suites_dir: Path) -> dict[str, dict]:
+    """Best suite per prompt version: most cases first, then newest.
+
+    Partial runs (e.g. a single debugged case) must not mask a full suite run.
+    """
     latest: dict[str, dict] = {}
     for path in sorted(suites_dir.glob("*.json")):
         try:
@@ -28,7 +32,15 @@ def latest_per_version(suites_dir: Path) -> dict[str, dict]:
         version = data.get("prompt_version")
         if not version:
             continue
-        if version not in latest or data.get("timestamp", "") > latest[version].get("timestamp", ""):
+        current = latest.get(version)
+        if current is None:
+            latest[version] = data
+            continue
+        new_count = len(data.get("cases", []))
+        old_count = len(current.get("cases", []))
+        if new_count > old_count or (
+            new_count == old_count and data.get("timestamp", "") > current.get("timestamp", "")
+        ):
             latest[version] = data
     return latest
 
@@ -73,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Saved chart to {args.out}")
     for version in versions:
         data = latest[version]
-        print(f"  {version:<6} {data['overall_pass_rate']:.1%}  ({data.get('timestamp')})")
+        print(
+            f"  {version:<6} {data['overall_pass_rate']:.1%}  "
+            f"({len(data.get('cases', []))} cases x {data.get('repeats', '?')} runs, {data.get('timestamp')})"
+        )
     return 0
 
 
