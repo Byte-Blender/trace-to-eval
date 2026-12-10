@@ -1,0 +1,80 @@
+name: evals
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *" # nightly
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "agent/**"
+      - "evals/**"
+      - "requirements.txt"
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      JUDGE_MODEL: ${{ secrets.JUDGE_MODEL }}
+      LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+      LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+      LANGFUSE_HOST: ${{ vars.LANGFUSE_HOST }}
+      AGENT_PROMPT_VERSION: ${{ vars.AGENT_PROMPT_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Check model configuration
+        id: check
+        run: |
+          if [ -n "$LLM_MODEL" ] && [ -n "$LLM_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::LLM_MODEL/LLM_API_KEY secrets are not configured; skipping live evals."
+          fi
+
+      - name: Build sample database
+        if: steps.check.outputs.enabled == 'true'
+        run: python data/make_db.py --force
+
+      - name: Run the live eval suite
+        if: steps.check.outputs.enabled == 'true'
+        run: python -m evals.runner --prompt-version "${AGENT_PROMPT_VERSION:-v1}" --repeats 3
+
+      - name: Per-case pass-rate gate (regrade saved outputs, no model calls)
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          EVAL_MODE: replay
+        run: pytest evals/test_cases.py
+
+      - name: Overall regression gate (baseline - 5pp)
+        if: steps.check.outputs.enabled == 'true'
+        run: pytest evals/test_overall.py
+
+      - name: Version comparison chart
+        if: steps.check.outputs.enabled == 'true'
+        run: python scripts/plot_versions.py
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            evals/results/
+            evals/.judge_cache.json
+          if-no-files-found: ignore

@@ -1,0 +1,8 @@
+{
+  "prompt_version": null,
+  "overall_pass_rate": null,
+  "repeats": null,
+  "per_case": {},
+  "timestamp": null,
+  "note": "Empty until the first real suite run. Save with: python -m evals.runner --save-baseline"
+}

@@ -1,0 +1,21 @@
+{
+  "final_sql": "SELECT COUNT(*) FROM customers",
+  "rows": [
+    [
+      40
+    ]
+  ],
+  "columns": [
+    "COUNT(*)"
+  ],
+  "answer_text": "COUNT(*): 40",
+  "steps": 1,
+  "input_tokens": 159,
+  "output_tokens": 4,
+  "latency_s": 0.003,
+  "error": null,
+  "trace_id": "66f16b6d1e24c7aacfb0ebb1fbcaa309",
+  "executed_sql": [
+    "SELECT COUNT(*) FROM customers"
+  ]
+}

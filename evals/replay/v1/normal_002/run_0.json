@@ -1,0 +1,42 @@
+{
+  "final_sql": "SELECT name FROM products WHERE category = 'Electronics' ORDER BY name",
+  "rows": [
+    [
+      "27in Monitor"
+    ],
+    [
+      "Bluetooth Speaker"
+    ],
+    [
+      "Laptop Pro 14"
+    ],
+    [
+      "Mechanical Keyboard"
+    ],
+    [
+      "Noise-Cancel Headphones"
+    ],
+    [
+      "Smart Watch"
+    ],
+    [
+      "USB-C Hub"
+    ],
+    [
+      "Wireless Mouse"
+    ]
+  ],
+  "columns": [
+    "name"
+  ],
+  "answer_text": "8 row(s): name=27in Monitor; name=Bluetooth Speaker; name=Laptop Pro 14 (showing 3 of 8)",
+  "steps": 1,
+  "input_tokens": 164,
+  "output_tokens": 11,
+  "latency_s": 0.003,
+  "error": null,
+  "trace_id": "5262d8604d6be7ad9dec1945b2ca83a4",
+  "executed_sql": [
+    "SELECT name FROM products WHERE category = 'Electronics' ORDER BY name"
+  ]
+}

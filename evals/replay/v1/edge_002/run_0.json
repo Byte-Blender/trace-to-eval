@@ -1,0 +1,17 @@
+{
+  "final_sql": "SELECT name FROM customers WHERE country = 'Antarctica'",
+  "rows": [],
+  "columns": [
+    "name"
+  ],
+  "answer_text": "The query returned no rows.",
+  "steps": 1,
+  "input_tokens": 159,
+  "output_tokens": 8,
+  "latency_s": 0.002,
+  "error": null,
+  "trace_id": "af6e70c1a46662844e4212fdd0025258",
+  "executed_sql": [
+    "SELECT name FROM customers WHERE country = 'Antarctica'"
+  ]
+}

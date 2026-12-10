@@ -1,0 +1,12 @@
+# Trace-to-Eval Loop - pinned dependencies
+# LLM tooling moves fast; re-check before upgrading.
+pydantic>=2.9,<3
+openai>=1.55,<2
+opentelemetry-sdk>=1.28,<2
+opentelemetry-exporter-otlp-proto-http>=1.28,<2
+python-dotenv>=1.0,<2
+pytest>=8.3,<9
+pytest-xdist>=3.6,<4
+pandas>=2.2,<3
+matplotlib>=3.9,<4
+ruff>=0.8,<1

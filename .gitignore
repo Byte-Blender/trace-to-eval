@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Local artifacts
+data/sample.db
+traces/
+evals/results/
+evals/.judge_cache.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
