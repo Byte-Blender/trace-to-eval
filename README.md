@@ -99,17 +99,40 @@ scripts/          export_failures, promote_trace, plot_versions
 | `python scripts/promote_trace.py <trace_id> --langfuse` | one trace → regression case |
 | `python scripts/plot_versions.py` | pass-rate chart per prompt version |
 
+## Results
+
+| Prompt | Overall case pass rate | Cases | Runs/case | Notes |
+|---|---|---|---|---|
+| v1 | 78.1% | 32 | 3 | first prompt |
+| v2 | 87.9% | 33 | 1 | adds case-insensitive filters + exact requested columns |
+| v3 | 88.2% | 34 | 3 | adds COUNT-vs-SUM rule; **saved as baseline** |
+| vbad | 73.5% | 34 | 3 | deliberately degraded prompt; **blocked by the gate** |
+
+![Pass rate by prompt version](docs/version_comparison.png)
+
+The gate requires `overall >= baseline - 5pp` (83.2% with the v3 baseline).
+The bad prompt scores 73.5% and `pytest evals/test_overall.py` fails against it;
+restoring the good outputs turns the gate green again.
+
+Known failures under v3:
+
+- `normal_016` and its promoted failure twin: "more than 2 line items" is still
+  misread as `SUM(quantity) > 2` instead of counting rows.
+- `heldout_003`, `heldout_004`: left failing on purpose - heldout cases are never
+  tuned against, so they stay an honest overfitting signal.
+- The judge case passes; its verdicts are cached by output hash.
+
 ## Status
 
 - [x] Sample database, guarded read-only SQL tool, agent loop
-- [x] OpenTelemetry spans + redaction, Langfuse OTLP export
+- [x] OpenTelemetry spans + redaction, Langfuse OTLP export (US/EU regions)
 - [x] Eval schema, deterministic graders, cached binary judge
 - [x] pytest harness with pass-rate logic, replay mode, baseline gate
 - [x] Failure export / promotion scripts, version chart
 - [x] Two-tier GitHub Actions CI
-- [x] 32 starter cases (21 normal, 6 edge, 5 heldout)
-- [ ] Live runs with a real model, 10+ promoted failures (target: 40+ cases)
-- [ ] Prompt v1 → v2 → v3 comparison, baseline, blocked-PR demo
+- [x] Live runs on Gemini free tier, v1 → v2 → v3 comparison, saved baseline
+- [x] Deliberately bad prompt blocked by the gate (73.5% vs 83.2% required)
+- [ ] 40+ cases (34 committed) and 10+ promoted failures (2 promoted)
 - [ ] Demo video and write-up
 
 ## Limitations
@@ -117,3 +140,6 @@ scripts/          export_failures, promote_trace, plot_versions
 - Grading is row-strict: a correct answer with extra columns fails result match.
 - The judge is binary and cached; it is calibrated by hand before being trusted.
 - The sample database is small and synthetic; it is a harness, not a benchmark.
+- Free-tier quotas are tight (e.g. 15 requests/minute), so runs are paced with
+  `LLM_MIN_INTERVAL_S` and can take a while; a full 34-case suite at 3 runs is
+  ~100 requests.
