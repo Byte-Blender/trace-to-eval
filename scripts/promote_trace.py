@@ -20,6 +20,7 @@ from agent.config import DEFAULT_DB_PATH
 from agent.tools import SqlExecutionError, UnsafeSqlError, run_sql
 from evals.schema import EvalCase
 from scripts.export_failures import (
+    _parse_span,
     _slug,
     draft_from_langfuse_trace,
     draft_from_span_attrs,
@@ -39,11 +40,8 @@ def find_draft_in_jsonl(path: Path, trace_id: str) -> dict | None:
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        try:
-            span = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if span.get("name") != "agent.run":
+        span = _parse_span(line)
+        if span is None or span.get("name") != "agent.run":
             continue
         span_trace = _normalize_trace_id((span.get("context") or {}).get("trace_id", ""))
         if span_trace == wanted or span_trace.endswith(wanted) or wanted.endswith(span_trace):
@@ -90,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--langfuse", action="store_true")
     source.add_argument("--from-jsonl", type=Path)
     parser.add_argument("--file", type=Path, default=FAILURES_PATH)
+    parser.add_argument("--expected-sql", default=None, help="reference SQL (skips the prompt)")
+    parser.add_argument("--tags", nargs="*", default=None, help="override inferred failure tags")
+    parser.add_argument("--yes", action="store_true", help="accept the computed expected rows")
     args = parser.parse_args(argv)
 
     if already_promoted(args.trace_id):
@@ -107,18 +108,31 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nQuestion: {draft['question']}")
     print(f"Tags:     {draft['tags']}")
 
-    expected_sql, expected_rows = prompt_expected_result()
+    if args.expected_sql:
+        try:
+            result = run_sql(args.expected_sql, DEFAULT_DB_PATH)
+        except (UnsafeSqlError, SqlExecutionError) as exc:
+            print(f"Reference SQL failed: {exc}")
+            return 1
+        print(f"{result.row_count} row(s): {result.rows[:5]!r}")
+        if not args.yes and input("Save this as the expected result? [y/N] ").strip().lower() != "y":
+            print("Nothing saved.")
+            return 1
+        expected_sql, expected_rows = result.sql, result.rows
+    else:
+        expected_sql, expected_rows = prompt_expected_result()
     if expected_rows is None:
         print("Nothing saved.")
         return 1
 
+    tags = args.tags if args.tags is not None else draft["tags"]
     case = EvalCase(
         id=f"failure_{_slug(draft['question'])}_{draft['source_trace_id'][-8:]}",
         source_trace_id=draft["source_trace_id"],
         question=draft["question"],
         expected_sql=expected_sql,
         expected_rows=expected_rows,
-        tags=draft["tags"],
+        tags=tags,
         group="failure",
         checks={"max_steps": 4},
     )

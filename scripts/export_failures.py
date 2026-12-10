@@ -2,6 +2,8 @@
 
 Sources:
   --from-jsonl traces/spans.jsonl       local OTel JSONL span dump
+  --from-results evals/results/runs     failures saved by the eval harness
+                                       (catches wrong answers, not just errors)
   --trace-id <id> --langfuse            fetch one trace from Langfuse
 
 Drafts land in evals/cases/drafts/ (the suite only loads evals/cases/*.jsonl),
@@ -9,6 +11,7 @@ so they never enter the gate until you fill in the expected result and move
 them into failures.jsonl. Use promote_trace.py for that step.
 
 Usage:
+  python scripts/export_failures.py --from-results
   python scripts/export_failures.py --from-jsonl traces/spans.jsonl
   python scripts/export_failures.py --trace-id abc123 --langfuse
 """
@@ -84,23 +87,90 @@ def draft_from_span_attrs(trace_id: str, attrs: dict[str, Any]) -> dict:
     }
 
 
+def _parse_span(line: str) -> dict | None:
+    """Handle both proper JSON objects and old double-encoded JSONL lines."""
+    try:
+        span = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(span, str):
+        try:
+            span = json.loads(span)
+        except json.JSONDecodeError:
+            return None
+    return span if isinstance(span, dict) else None
+
+
 def failed_runs_from_jsonl(path: Path) -> list[dict]:
     """One draft per failed agent.run span in a local span dump."""
     drafts: dict[str, dict] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        try:
-            span = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if span.get("name") != "agent.run":
+        span = _parse_span(line)
+        if span is None or span.get("name") != "agent.run":
             continue
         attrs = span.get("attributes") or {}
         if attrs.get("agent.success", True) and not attrs.get("agent.error"):
             continue
         trace_id = (span.get("context") or {}).get("trace_id", "")
         drafts[trace_id] = draft_from_span_attrs(trace_id, attrs)
+    return list(drafts.values())
+
+
+def _load_cases_by_id() -> dict[str, Any]:
+    from evals.schema import EvalCase
+
+    cases: dict[str, Any] = {}
+    for path in (ROOT_DIR / "evals" / "cases").glob("*.jsonl"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            case = EvalCase.model_validate_json(line)
+            cases[case.id] = case
+    return cases
+
+
+def _tags_from_grades(run: dict) -> list[str]:
+    failed = {g["name"] for g in run.get("grades", []) if not g.get("passed")}
+    if "read_only" in failed:
+        return ["unsafe_statement"]
+    if "step_budget" in failed:
+        return ["looped_too_long"]
+    if "no_error" in failed:
+        return infer_tags(run.get("output", {}).get("error"))
+    return ["needs_review"]
+
+
+def failed_runs_from_results(runs_dir: Path) -> list[dict]:
+    """One draft per failing run saved by the eval harness (covers wrong answers)."""
+    cases = _load_cases_by_id()
+    drafts: dict[str, dict] = {}
+    for path in sorted(runs_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        case = cases.get(data.get("id"))
+        if case is None:
+            continue
+        for run in data.get("runs", []):
+            if run.get("passed"):
+                continue
+            output = run.get("output", {})
+            trace_id = (output.get("trace_id") or "").removeprefix("0x")
+            if not trace_id:
+                continue
+            drafts[case.id] = {
+                "id": f"draft_{_slug(case.question)}_{trace_id[-8:]}",
+                "source_trace_id": trace_id,
+                "question": case.question,
+                "expected_sql": case.expected_sql,
+                "expected_rows": None,  # human verifies before promoting
+                "tags": _tags_from_grades(run),
+                "group": "failure",
+                "checks": {"max_steps": 4},
+            }
     return list(drafts.values())
 
 
@@ -148,7 +218,13 @@ def draft_from_langfuse_trace(trace: dict) -> dict:
 
 def write_drafts(drafts: list[dict], out: Path) -> Path:
     existing = _existing_source_ids()
-    fresh = [d for d in drafts if d["source_trace_id"] not in existing]
+    fresh = []
+    for draft in drafts:
+        source = draft["source_trace_id"]
+        if source in existing:
+            continue
+        existing.add(source)
+        fresh.append(draft)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a", encoding="utf-8") as fh:
         for draft in fresh:
@@ -163,12 +239,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--from-jsonl", type=Path, help="local OTel span dump")
+    source.add_argument(
+        "--from-results",
+        type=Path,
+        nargs="?",
+        const=ROOT_DIR / "evals" / "results" / "runs",
+        help="saved harness results dir (default: evals/results/runs)",
+    )
     source.add_argument("--trace-id", help="Langfuse trace id")
     parser.add_argument("--langfuse", action="store_true", help="with --trace-id: fetch from Langfuse")
     parser.add_argument("--out", type=Path, default=DRAFTS_DIR / "drafts.jsonl")
     args = parser.parse_args(argv)
 
-    if args.from_jsonl:
+    if args.from_results:
+        if not args.from_results.exists():
+            parser.error(f"{args.from_results} does not exist")
+        drafts = failed_runs_from_results(args.from_results)
+    elif args.from_jsonl:
         if not args.from_jsonl.exists():
             parser.error(f"{args.from_jsonl} does not exist")
         drafts = failed_runs_from_jsonl(args.from_jsonl)
