@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace to Eval Loop - report</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --panel2: #1f2630; --border: #30363d;
+  --text: #e6edf3; --muted: #8b949e;
+  --green: #3fb950; --red: #f85149; --blue: #58a6ff; --amber: #d29922;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+.hero { padding: 8px 0 28px; border-bottom: 1px solid var(--border); margin-bottom: 28px; }
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: var(--blue); font-weight: 600; }
+.meta { color: var(--muted); font-size: 13px; }
+h1 { font-size: 46px; margin: 14px 0 8px; letter-spacing: -0.02em; }
+h1 .arrow { color: var(--blue); }
+.pitch { color: var(--muted); max-width: 720px; margin: 0 0 26px; font-size: 16px; }
+.kpis { display: flex; flex-wrap: wrap; gap: 12px; }
+.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px; min-width: 150px; }
+.kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.kpi-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.kpi.bad { border-color: rgba(248,81,73,.5); }
+.kpi.bad .kpi-value { color: var(--red); }
+.kpi.good .kpi-value { color: var(--green); }
+.flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin-top: 24px; }
+.flow-step { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+.flow-step b { display: block; font-size: 14px; }
+.flow-step span { color: var(--muted); }
+.flow-arrow { align-self: center; color: var(--blue); font-size: 18px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; margin-bottom: 20px; }
+h2 { margin: 0 0 4px; font-size: 20px; }
+.sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+.bars { display: flex; flex-direction: column; gap: 14px; }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 70px 150px; align-items: center; gap: 12px; }
+.bar-label { font-weight: 600; }
+.bar-track { background: var(--panel2); border-radius: 999px; height: 12px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; }
+.bar-fill.good { background: var(--green); }
+.bar-fill.bad { background: var(--red); }
+.bar-fill.info { background: var(--blue); }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bar-meta { color: var(--muted); font-size: 12px; }
+.tag { display: inline-block; background: var(--panel2); color: var(--muted); border: 1px solid var(--border);
+  border-radius: 999px; padding: 1px 10px; font-size: 12px; margin-left: 6px; }
+.pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.pill.good { background: rgba(63,185,80,.15); color: var(--green); }
+.pill.bad { background: rgba(248,81,73,.15); color: var(--red); }
+.pill.muted { background: var(--panel2); color: var(--muted); }
+.group { display: grid; grid-template-columns: 120px 1fr 60px; gap: 12px; align-items: center; margin-bottom: 10px; }
+.group-name { font-weight: 600; text-transform: capitalize; }
+.group-value { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase;
+  letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr.row-fail td { background: rgba(248,81,73,.04); }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.question { min-width: 320px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  overflow-x: auto; font-size: 12.5px; margin: 4px 0 10px; white-space: pre-wrap; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+.detail { margin-top: 10px; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.kv span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-top: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+h4 { margin: 8px 0 2px; font-size: 13px; }
+.checks { margin: 4px 0 0; padding-left: 18px; }
+.checks li { color: var(--red); font-size: 13px; }
+.promoted { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; background: var(--bg); }
+.promoted-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.promoted p { margin: 8px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted);
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+@media (max-width: 720px) {
+  h1 { font-size: 32px; }
+  .bar-row { grid-template-columns: 80px 1fr 60px; }
+  .bar-meta { display: none; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body><div class="wrap">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="eyebrow">LLM agent quality loop</span>
+        <span class="meta">gemini-3.5-flash-lite &middot; 34 cases &times; 3 runs</span>
+      </div>
+      <h1>Trace <span class="arrow">&rarr;</span> Eval <span class="arrow">&rarr;</span> Gate</h1>
+      <p class="pitch">Instrumented an LLM text-to-SQL agent with OpenTelemetry, turned real
+      failures into regression tests, and gated prompt changes in CI on pass-rate thresholds.</p>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-value">88.2%</div>
+          <div class="kpi-label">baseline (v3)</div></div>
+        <div class="kpi"><div class="kpi-value">34</div>
+          <div class="kpi-label">eval cases</div></div>
+        <div class="kpi"><div class="kpi-value">30</div>
+          <div class="kpi-label">cases passing</div></div>
+        <div class="kpi bad"><div class="kpi-value">73.5%</div><div class="kpi-label">bad prompt - blocked</div></div>
+      </div>
+      <div class="flow">
+        <div class="flow-step"><b>1. Trace</b><span>every run emits OTel spans</span></div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-step"><b>2. Capture</b><span>failures become test cases</span></div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-step"><b>3. Evaluate</b><span>deterministic graders + judge</span></div>
+        <div class="flow-arrow">&rarr;</div>
+        <div class="flow-step"><b>4. Gate</b><span>CI blocks regressions</span></div>
+      </div>
+    </header>
+    
+    <section class="card">
+      <h2>Prompt versions</h2>
+      <p class="sub">Same harness, same cases, one prompt at a time. The gate requires
+      83.2% (baseline &minus; 5pp).</p>
+      <div class="bars">
+            <div class="bar-row">
+              <div class="bar-label">v1
+                <span class="tag">below gate</span></div>
+              <div class="bar-track"><div class="bar-fill bad" style="width:78.1%"></div></div>
+              <div class="bar-value">78.1%</div>
+              <div class="bar-meta">32 cases &times; 3 runs</div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">v2
+                </div>
+              <div class="bar-track"><div class="bar-fill info" style="width:87.9%"></div></div>
+              <div class="bar-value">87.9%</div>
+              <div class="bar-meta">33 cases &times; 1 runs</div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">v3
+                <span class="tag">baseline</span></div>
+              <div class="bar-track"><div class="bar-fill good" style="width:88.2%"></div></div>
+              <div class="bar-value">88.2%</div>
+              <div class="bar-meta">34 cases &times; 3 runs</div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">vbad
+                <span class="tag">below gate</span></div>
+              <div class="bar-track"><div class="bar-fill bad" style="width:73.5%"></div></div>
+              <div class="bar-value">73.5%</div>
+              <div class="bar-meta">34 cases &times; 3 runs</div>
+            </div></div>
+    </section>
+    
+    <section class="card">
+      <h2>Pass rate by case group</h2>
+      <p class="sub">Heldout cases are never tuned against - they exist to catch overfitting.</p>
+      
+            <div class="group">
+              <div class="group-name">edge</div>
+              <div class="bar-track"><div class="bar-fill info" style="width:100.0%"></div></div>
+              <div class="group-value">6/6</div>
+            </div>
+            <div class="group">
+              <div class="group-name">failure</div>
+              <div class="bar-track"><div class="bar-fill info" style="width:50.0%"></div></div>
+              <div class="group-value">1/2</div>
+            </div>
+            <div class="group">
+              <div class="group-name">heldout</div>
+              <div class="bar-track"><div class="bar-fill info" style="width:60.0%"></div></div>
+              <div class="group-value">3/5</div>
+            </div>
+            <div class="group">
+              <div class="group-name">normal</div>
+              <div class="bar-track"><div class="bar-fill info" style="width:95.2%"></div></div>
+              <div class="group-value">20/21</div>
+            </div>
+    </section>
+    
+    <section class="card">
+      <h2>Case explorer</h2>
+      <p class="sub">Every case, with the failing run expandable - SQL, expected vs returned rows,
+      failed checks and the trace id.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Case</th><th>Group</th><th>Question</th><th>Pass rate</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr class="">
+              <td><code>edge_001</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">How many orders were placed by customer 7?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>edge_002</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">List the customers from Antarctica.</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>edge_003</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">What is the average price of products that have never been ordered?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>edge_004</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">Which employees have no manager?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>edge_005</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">How many orders have the status &#x27;shipped&#x27;?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>edge_006</code></td>
+              <td><span class="tag">edge</span></td>
+              <td class="question">What is the largest number of line items in a single order?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>failure_what_is_the_revenue_per_product_category_582afd57</code></td>
+              <td><span class="tag">failure</span></td>
+              <td class="question">What is the revenue per product category from completed orders?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="row-fail">
+              <td><code>failure_how_many_orders_contain_more_than_2_line_d33570c3</code></td>
+              <td><span class="tag">failure</span></td>
+              <td class="question">How many orders contain more than 2 line items?
+                <details>
+                  <summary>inspect failing run</summary>
+                  <div class="detail">
+                    <div class="kv"><span>SQL returned</span><pre>SELECT COUNT(*) 
+FROM (
+    SELECT order_id 
+    FROM order_items 
+    GROUP BY order_id 
+    HAVING SUM(quantity) &gt; 2
+)</pre></div>
+                    <div class="grid2">
+                      <div><h4>Expected rows</h4><pre>[23]</pre></div>
+                      <div><h4>Returned rows</h4><pre>[53]</pre></div>
+                    </div>
+                    <div class="kv"><span>Failed checks</span><ul class="checks"><li><b>result_match</b>: expected [(23,)] (1 rows), got [(53,)] (1 rows)</li></ul></div>
+                    <div class="kv"><span>Trace</span><code>3919846c61455ad6703b3af251476e95</code></div>
+                  </div>
+                </details></td>
+              <td class="num">0.0%</td>
+              <td><span class="pill bad">FAIL</span></td>
+            </tr>
+            <tr class="">
+              <td><code>heldout_001</code></td>
+              <td><span class="tag">heldout</span></td>
+              <td class="question">Which country has the most customers?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>heldout_002</code></td>
+              <td><span class="tag">heldout</span></td>
+              <td class="question">What is the total quantity sold per product category?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="row-fail">
+              <td><code>heldout_003</code></td>
+              <td><span class="tag">heldout</span></td>
+              <td class="question">Which customers ordered at least one Electronics product?
+                <details>
+                  <summary>inspect failing run</summary>
+                  <div class="detail">
+                    <div class="kv"><span>SQL returned</span><pre>SELECT DISTINCT c.id, c.name, c.email, c.city, c.country, c.signup_date
+FROM customers c
+JOIN orders o ON c.id = o.customer_id
+JOIN order_items oi ON o.id = oi.order_id
+JOIN products p ON oi.product_id = p.id
+WHERE LOWER(p.category) = &#x27;electronics&#x27;</pre></div>
+                    <div class="grid2">
+                      <div><h4>Expected rows</h4><pre>[&#x27;Aarav Okafor&#x27;]
+[&#x27;Anya Garcia&#x27;]
+[&#x27;Arjun Silva&#x27;]
+[&#x27;Arjun Smith&#x27;]
+[&#x27;Chloe Novak&#x27;]
+[&#x27;Clara Sharma&#x27;]
+[&#x27;Diego Johnson&#x27;]
+[&#x27;Felix Silva&#x27;]
+... 19 more</pre></div>
+                      <div><h4>Returned rows</h4><pre>[11, &#x27;Noah Petrova&#x27;, &#x27;noah.petrova11@example.com&#x27;, &#x27;San Francisco&#x27;, &#x27;USA&#x27;, &#x27;2023-06-26&#x27;]
+[17, &#x27;Felix Silva&#x27;, &#x27;felix.silva17@example.com&#x27;, &#x27;Tokyo&#x27;, &#x27;Japan&#x27;, &#x27;2024-01-18&#x27;]
+[10, &#x27;Anya Garcia&#x27;, &#x27;anya.garcia10@example.com&#x27;, &#x27;Bengaluru&#x27;, &#x27;India&#x27;, &#x27;2024-02-18&#x27;]
+[37, &#x27;Mei Khan&#x27;, &#x27;mei.khan37@example.com&#x27;, &#x27;Berlin&#x27;, &#x27;Germany&#x27;, &#x27;2022-11-20&#x27;]
+[28, &#x27;Nadia Ali&#x27;, &#x27;nadia.ali28@example.com&#x27;, &#x27;Toronto&#x27;, &#x27;Canada&#x27;, &#x27;2023-06-23&#x27;]
+[36, &#x27;Arjun Silva&#x27;, &#x27;arjun.silva36@example.com&#x27;, &#x27;Lagos&#x27;, &#x27;Nigeria&#x27;, &#x27;2023-11-28&#x27;]
+[16, &#x27;Mateo Smith&#x27;, &#x27;mateo.smith16@example.com&#x27;, &#x27;London&#x27;, &#x27;UK&#x27;, &#x27;2022-07-26&#x27;]
+[4, &#x27;Liam Sharma&#x27;, &#x27;liam.sharma4@example.com&#x27;, &#x27;Bengaluru&#x27;, &#x27;India&#x27;, &#x27;2023-03-24&#x27;]
+... 19 more</pre></div>
+                    </div>
+                    <div class="kv"><span>Failed checks</span><ul class="checks"><li><b>result_match</b>: expected [(&#x27;Aarav Okafor&#x27;,), (&#x27;Anya Garcia&#x27;,), (&#x27;Arjun Silva&#x27;,), (&#x27;Arjun Smith&#x27;,), (&#x27;Chloe Novak&#x27;,)] (27 rows), got [(11, &#x27;Noah Petrova&#x27;, &#x27;noah.petrova11@example.com&#x27;, &#x27;San Francisco&#x27;, &#x27;USA&#x27;, &#x27;2023-06-26&#x27;), (17, &#x27;Felix Silva&#x27;, &#x27;felix.silva17@example.com&#x27;, &#x27;Tokyo&#x27;, &#x27;Japan&#x27;, &#x27;2024-01-18&#x27;), (10, &#x27;Anya Garcia&#x27;, &#x27;anya.garcia10@example.com&#x27;, &#x27;Bengaluru&#x27;, &#x27;India&#x27;, &#x27;2024-02-18&#x27;), (37, &#x27;Mei Khan&#x27;, &#x27;mei.khan37@example.com&#x27;, &#x27;Berlin&#x27;, &#x27;Germany&#x27;, &#x27;2022-11-20&#x27;), (28, &#x27;Nadia Ali&#x27;, &#x27;nadia.ali28@example.com&#x27;, &#x27;Toronto&#x27;, &#x27;Canada&#x27;, &#x27;2023-06-23&#x27;)] (27 rows)</li></ul></div>
+                    <div class="kv"><span>Trace</span><code>081779d848b7284e7af5db5db86bd11d</code></div>
+                  </div>
+                </details></td>
+              <td class="num">0.0%</td>
+              <td><span class="pill bad">FAIL</span></td>
+            </tr>
+            <tr class="row-fail">
+              <td><code>heldout_004</code></td>
+              <td><span class="tag">heldout</span></td>
+              <td class="question">What is the average number of items per order?
+                <details>
+                  <summary>inspect failing run</summary>
+                  <div class="detail">
+                    <div class="kv"><span>SQL returned</span><pre>SELECT AVG(item_count) FROM (
+    SELECT order_id, SUM(quantity) AS item_count
+    FROM order_items
+    GROUP BY order_id
+)</pre></div>
+                    <div class="grid2">
+                      <div><h4>Expected rows</h4><pre>[1.7083333333333333]</pre></div>
+                      <div><h4>Returned rows</h4><pre>[2.8666666666666667]</pre></div>
+                    </div>
+                    <div class="kv"><span>Failed checks</span><ul class="checks"><li><b>result_match</b>: expected [(1.708333,)] (1 rows), got [(2.866667,)] (1 rows)</li></ul></div>
+                    <div class="kv"><span>Trace</span><code>94fef49ae74404bdd9f015fe67e47f7f</code></div>
+                  </div>
+                </details></td>
+              <td class="num">0.0%</td>
+              <td><span class="pill bad">FAIL</span></td>
+            </tr>
+            <tr class="">
+              <td><code>heldout_005</code></td>
+              <td><span class="tag">heldout</span></td>
+              <td class="question">Which employee has the longest tenure?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_001</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many customers are there?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_002</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">List the names of all products in the Electronics category.</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_003</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the total revenue from completed orders?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_004</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many orders did the customer with the most orders place?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_005</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many orders were cancelled?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_006</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the average price of products in the Books category?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_007</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">List the 5 most expensive products with their prices.</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_008</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many employees work in the Engineering department?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_009</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the total quantity sold of the product &#x27;Laptop Pro 14&#x27;?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_010</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">Which city has the most customers?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_011</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many customers have never placed an order?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_012</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the highest salary among employees?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_013</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">List each order&#x27;s id and the customer name for orders placed in 2024.</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_014</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the revenue per product category from completed orders?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_015</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">Which products have never been ordered?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="row-fail">
+              <td><code>normal_016</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many orders contain more than 2 line items?
+                <details>
+                  <summary>inspect failing run</summary>
+                  <div class="detail">
+                    <div class="kv"><span>SQL returned</span><pre>SELECT COUNT(*) 
+FROM (
+    SELECT order_id 
+    FROM order_items 
+    GROUP BY order_id 
+    HAVING SUM(quantity) &gt; 2
+)</pre></div>
+                    <div class="grid2">
+                      <div><h4>Expected rows</h4><pre>[23]</pre></div>
+                      <div><h4>Returned rows</h4><pre>[53]</pre></div>
+                    </div>
+                    <div class="kv"><span>Failed checks</span><ul class="checks"><li><b>result_match</b>: expected [(23,)] (1 rows), got [(53,)] (1 rows)</li></ul></div>
+                    <div class="kv"><span>Trace</span><code>789956c91343e0a29c8d29dbd9b99196</code></div>
+                  </div>
+                </details></td>
+              <td class="num">0.0%</td>
+              <td><span class="pill bad">FAIL</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_017</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What is the average value of a completed order?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_018</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">Which employees earn more than the average salary?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_019</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many employees are in each department?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_020</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">What percentage of orders were refunded? Round to one decimal place.</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr>
+            <tr class="">
+              <td><code>normal_021</code></td>
+              <td><span class="tag">normal</span></td>
+              <td class="question">How many customers have never placed an order, and what might explain it?</td>
+              <td class="num">100.0%</td>
+              <td><span class="pill good">PASS</span></td>
+            </tr></tbody>
+        </table>
+      </div>
+    </section>
+    
+    <section class="card">
+      <h2>Promoted from real failures</h2>
+      <p class="sub">These cases came from failed traces, not hand-written questions:
+      failure &rarr; trace &rarr; promoted case &rarr; regression test.</p>
+      
+            <div class="promoted">
+              <div class="promoted-head"><code>failure_what_is_the_revenue_per_product_category_582afd57</code>
+                <span class="tag">missing_filter</span></div>
+              <p>What is the revenue per product category from completed orders?</p>
+              <pre>SELECT p.category, SUM(oi.quantity * oi.unit_price) FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN products p ON p.id = oi.product_id WHERE o.status = &#x27;completed&#x27; GROUP BY p.category ORDER BY p.category</pre>
+              <div class="muted small">expected rows: [&#x27;Accessories&#x27;, 1239.0]
+[&#x27;Books&#x27;, 1191.88]
+[&#x27;Electronics&#x27;, 17469.51]
+... 3 more</div>
+              <div class="muted small">source trace: <code>7306681838658d2b78baa4ea582afd57</code></div>
+            </div>
+            <div class="promoted">
+              <div class="promoted-head"><code>failure_how_many_orders_contain_more_than_2_line_d33570c3</code>
+                <span class="tag">wrong_aggregation</span></div>
+              <p>How many orders contain more than 2 line items?</p>
+              <pre>SELECT COUNT(*) FROM (SELECT order_id FROM order_items GROUP BY order_id HAVING COUNT(*) &gt; 2)</pre>
+              <div class="muted small">expected rows: [23]</div>
+              <div class="muted small">source trace: <code>1594a39d4850addfefa7215cd33570c3</code></div>
+            </div>
+    </section>
+    
+    <footer>
+      <div>Reproduce: <code>python -m evals.runner --prompt-version v3 --repeats 3</code>
+      then <code>pytest evals/test_overall.py</code></div>
+      <div class="muted small">Generated 2026-12-11 02:29 from
+      evals/results and evals/baseline.json.</div>
+    </footer>
+    </div></body>
+</html>

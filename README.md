@@ -57,6 +57,16 @@ python -m evals.runner --prompt-version v1
 
 Any **OpenAI-compatible** endpoint works (Groq, OpenRouter, Gemini-compatible, Ollama, ...): set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`.
 
+## Demo report
+
+`docs/report.html` is a self-contained visual report (no server, no external assets):
+KPI cards, prompt-version bars, group pass rates, and a case explorer where failing
+runs expand to show the SQL, expected vs returned rows, and the failed checks.
+
+```bash
+python -m scripts.build_report   # regenerates it from the current results
+```
+
 ## How it works
 
 - **Trace** - every run emits `agent.run` > `llm.chat` / `sql.execute` spans with prompt version, model, tokens, latency, SQL text and errors. Secrets are redacted before they reach a span.
@@ -98,6 +108,7 @@ scripts/          export_failures, promote_trace, plot_versions
 | `python scripts/export_failures.py --from-jsonl traces/spans.jsonl` | failed traces → draft cases |
 | `python scripts/promote_trace.py <trace_id> --langfuse` | one trace → regression case |
 | `python scripts/plot_versions.py` | pass-rate chart per prompt version |
+| `python -m scripts.build_report` | regenerate the HTML demo report |
 
 ## Results
 
@@ -132,6 +143,7 @@ Known failures under v3:
 - [x] Two-tier GitHub Actions CI
 - [x] Live runs on Gemini free tier, v1 → v2 → v3 comparison, saved baseline
 - [x] Deliberately bad prompt blocked by the gate (73.5% vs 83.2% required)
+- [x] Self-contained HTML demo report (`docs/report.html`)
 - [ ] 40+ cases (34 committed) and 10+ promoted failures (2 promoted)
 - [ ] Demo video and write-up
 
