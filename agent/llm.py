@@ -8,6 +8,7 @@ Ollama, ...), and a deterministic mock for offline tests and replay.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -46,6 +47,11 @@ class BaseLLM(Protocol):
 class OpenAICompatLLM:
     """Any endpoint that speaks the OpenAI chat-completions API."""
 
+    # Shared across instances (agent + judge) so the combined request rate
+    # stays under a free-tier requests-per-minute limit.
+    _pace_lock = threading.Lock()
+    _last_request = 0.0
+
     def __init__(
         self,
         model: str,
@@ -53,15 +59,29 @@ class OpenAICompatLLM:
         base_url: str | None = None,
         api_key: str | None = None,
         timeout_s: float = 60.0,
-        max_retries: int = 3,
+        max_retries: int = 5,
+        min_interval_s: float | None = None,
     ) -> None:
         self.model = model
+        self._min_interval = (
+            float(os.getenv("LLM_MIN_INTERVAL_S", "0")) if min_interval_s is None else min_interval_s
+        )
         self._client = openai.OpenAI(
             base_url=base_url or os.getenv("LLM_BASE_URL") or None,
             api_key=api_key or os.getenv("LLM_API_KEY") or "not-needed",
             timeout=timeout_s,
             max_retries=max_retries,  # handles free-tier rate limits with backoff
         )
+
+    def _pace(self) -> None:
+        """Enforce a minimum gap between requests (e.g. 15 RPM -> 4.5s)."""
+        if self._min_interval <= 0:
+            return
+        with OpenAICompatLLM._pace_lock:
+            wait = self._min_interval - (time.monotonic() - OpenAICompatLLM._last_request)
+            if wait > 0:
+                time.sleep(wait)
+            OpenAICompatLLM._last_request = time.monotonic()
 
     def complete(
         self,
@@ -70,6 +90,7 @@ class OpenAICompatLLM:
         temperature: float = 0.0,
         max_tokens: int = 512,
     ) -> LLMResponse:
+        self._pace()
         started = time.perf_counter()
         resp = self._client.chat.completions.create(
             model=self.model,
