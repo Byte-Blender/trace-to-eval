@@ -112,7 +112,13 @@ def _langfuse_otlp_exporter() -> OTLPSpanExporter | None:
     secret = os.getenv("LANGFUSE_SECRET_KEY")
     if not (public and secret):
         return None
-    host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").rstrip("/")
+    # LANGFUSE_BASE_URL is the name Langfuse's own docs/env use; LANGFUSE_HOST kept as alias.
+    # EU: https://cloud.langfuse.com   US: https://us.cloud.langfuse.com
+    host = (
+        os.getenv("LANGFUSE_BASE_URL")
+        or os.getenv("LANGFUSE_HOST")
+        or "https://cloud.langfuse.com"
+    ).rstrip("/")
     endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") or f"{host}/api/public/otel"
     endpoint = endpoint.rstrip("/")
     if not endpoint.endswith("/v1/traces"):
