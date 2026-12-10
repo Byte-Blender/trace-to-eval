@@ -87,13 +87,17 @@ def draft_from_span_attrs(trace_id: str, attrs: dict[str, Any]) -> dict:
     }
 
 
-def _parse_span(line: str) -> dict | None:
-    """Handle both proper JSON objects and old double-encoded JSONL lines."""
-    try:
-        span = json.loads(line)
-    except json.JSONDecodeError:
-        return None
-    if isinstance(span, str):
+def _parse_span(value: str | dict) -> dict | None:
+    """Normalize one span record.
+
+    Tolerates legacy double-encoded JSONL lines (a JSON string containing JSON).
+    """
+    span: object = value
+    for _ in range(3):
+        if isinstance(span, dict):
+            return span
+        if not isinstance(span, str):
+            return None
         try:
             span = json.loads(span)
         except json.JSONDecodeError:
@@ -101,14 +105,34 @@ def _parse_span(line: str) -> dict | None:
     return span if isinstance(span, dict) else None
 
 
+def iter_spans(path: Path):
+    """Yield span dicts from a JSONL dump, reassembling multi-line records.
+
+    Older exporter versions wrote pretty-printed JSON (several physical lines
+    per span) and/or double-encoded strings, so we accumulate until a chunk parses.
+    """
+    buffer = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        buffer += line + "\n"
+        try:
+            obj = json.loads(buffer)
+        except json.JSONDecodeError:
+            continue
+        span = _parse_span(obj)
+        if span is not None:
+            yield span
+        buffer = ""
+    if buffer.strip():  # trailing fragment: try once more
+        span = _parse_span(buffer)
+        if span is not None:
+            yield span
+
+
 def failed_runs_from_jsonl(path: Path) -> list[dict]:
     """One draft per failed agent.run span in a local span dump."""
     drafts: dict[str, dict] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        span = _parse_span(line)
-        if span is None or span.get("name") != "agent.run":
+    for span in iter_spans(path):
+        if span.get("name") != "agent.run":
             continue
         attrs = span.get("attributes") or {}
         if attrs.get("agent.success", True) and not attrs.get("agent.error"):

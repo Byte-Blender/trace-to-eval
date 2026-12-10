@@ -20,11 +20,11 @@ from agent.config import DEFAULT_DB_PATH
 from agent.tools import SqlExecutionError, UnsafeSqlError, run_sql
 from evals.schema import EvalCase
 from scripts.export_failures import (
-    _parse_span,
     _slug,
     draft_from_langfuse_trace,
     draft_from_span_attrs,
     fetch_langfuse_trace,
+    iter_spans,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -37,11 +37,8 @@ def _normalize_trace_id(trace_id: str) -> str:
 
 def find_draft_in_jsonl(path: Path, trace_id: str) -> dict | None:
     wanted = _normalize_trace_id(trace_id)
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        span = _parse_span(line)
-        if span is None or span.get("name") != "agent.run":
+    for span in iter_spans(path):
+        if span.get("name") != "agent.run":
             continue
         span_trace = _normalize_trace_id((span.get("context") or {}).get("trace_id", ""))
         if span_trace == wanted or span_trace.endswith(wanted) or wanted.endswith(span_trace):

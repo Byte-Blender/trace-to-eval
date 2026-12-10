@@ -97,7 +97,7 @@ class JsonlSpanExporter(SpanExporter):
         with self._lock:
             with self.path.open("a", encoding="utf-8") as fh:
                 for span in spans:
-                    payload = span.to_json()
+                    payload = span.to_json(indent=None)  # one physical line per span
                     if not isinstance(payload, str):  # older/newer SDKs may return a dict
                         payload = json.dumps(payload, default=str)
                     fh.write(payload + "\n")
