@@ -135,7 +135,7 @@ def run_agent(
         )
         schema = describe_schema(config.db_path)
         prompt = load_prompt(config.prompt_version).format(schema=schema, question=question)
-        messages: list[LLMMessage] = [LLMMessage(role="system", content=prompt)]
+        messages: list[LLMMessage] = [LLMMessage(role="user", content=prompt)]
 
         for step in range(1, config.max_steps + 1):
             steps = step

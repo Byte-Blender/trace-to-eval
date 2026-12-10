@@ -290,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--replay", action="store_true", help="regrade saved outputs, no model calls")
     parser.add_argument("--save-baseline", action="store_true", help="save the latest suite as baseline")
-    parser.add_argument("--cases", nargs="*", type=Path, help="specific case files or ids")
+    parser.add_argument("--cases", nargs="*", help="optional case ids to run (default: all)")
     args = parser.parse_args(argv)
 
     config = AgentConfig(prompt_version=args.prompt_version)
@@ -307,7 +307,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Baseline saved to {path} ({suite.overall_pass_rate:.1%})")
         return 0
 
-    cases = load_cases(args.cases) if args.cases else None
+    cases = None
+    if args.cases:
+        wanted = set(args.cases)
+        cases = [case for case in load_cases() if case.id in wanted]
+        missing = wanted - {case.id for case in cases}
+        if missing:
+            parser.error(f"unknown case ids: {sorted(missing)}")
     suite = run_suite(config, cases=cases, repeats=args.repeats, replay=args.replay)
     print_report(suite)
     return 0
